@@ -55,4 +55,4 @@ Run group-host locally, create a test group, and write a script that reads `abou
 
 ## Related
 
-- [Coffee shop group](coffee-shop-group.md) could be the first real site, built by hand, to learn what the builder needs.
+- [Third place group template](third-place-template.md). Its first venue site, built by hand, would show what the builder needs. The template could also become one of the builder's starting points.
