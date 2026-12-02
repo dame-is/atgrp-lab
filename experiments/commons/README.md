@@ -167,12 +167,44 @@ The app reads its settings from the environment (`app/src/lib/server/config.ts`)
   `https://public.api.bsky.app`.
 - `DATA_DIR`: where it keeps its SQLite file of OAuth sessions and pending
   join requests. Keep it on a volume.
+- `REDIS_URL`: keep that state in Redis instead, for hosts with no lasting
+  disk. `REDIS_PREFIX` (default `commons:`) starts every key.
 - `ORIGIN`: adapter-node needs the public origin (the same as `PUBLIC_URL`) to
   accept form posts behind a proxy. `PORT` defaults to 3000.
 
 Without Docker: `npm ci && npm run build` in `app/`, then `node build`. On a host
 like Fly.io, Railway or Render, use this folder as the service's root and the
 Dockerfile as its build.
+
+### On Vercel
+
+The app builds with `@sveltejs/adapter-vercel` when Vercel builds it (Vercel
+sets `VERCEL=1`), and with adapter-node everywhere else. I've built it in
+Vercel's mode here and tested the Redis storage against a local Redis, but I
+haven't deployed it to Vercel itself.
+
+1. Import the repo as a new project and set its **Root Directory** to
+   `experiments/commons/app`. The build also reads `../lexicons` and
+   `../community.config.ts`, so in the project's Build and Deployment
+   settings, check that "Include files outside the root directory in the Build
+   Step" is on.
+2. Add a Redis database from the Marketplace (Upstash) and connect it to the
+   project, so it gets `REDIS_URL`. Vercel's functions share no disk, so the
+   app keeps sign-ins in Redis there instead of SQLite. Its keys start with
+   `commons:` (change it with `REDIS_PREFIX`).
+3. Set `GROUP_DID`. Leave `PUBLIC_URL` unset to use the project's production
+   domain, `*.vercel.app` or a custom one, or set it yourself. `ORIGIN` isn't
+   needed on Vercel.
+4. Deploy, and sign in on the production address. Preview deployments sit
+   behind Vercel's login by default, and people's PDSes can't get past it to
+   read the app's OAuth metadata, so sign-in won't work on previews unless you
+   turn that protection off.
+
+If `PUBLIC_URL` changes (say you add a custom domain later), the app's OAuth
+client ID changes with it, and everyone signs in again.
+
+Vercel can't host the group host itself, which is a long-running server with a
+database. That has to live somewhere else (see below).
 
 You'll need a group to point it at. Bluesky's group-host can be self-hosted.
 Hosted group hosts exist, or are coming: Open Social runs one at opensocial.fyi

@@ -8,7 +8,9 @@
 //   HANDLE_RESOLVER   a service that resolves handles (default the
 //                     Bluesky AppView's, https://public.api.bsky.app)
 //   PUBLIC_URL        where the app is served, https, once it's deployed;
-//                     unset, it signs people in as a loopback client
+//                     unset, it signs people in as a loopback client. On
+//                     Vercel it defaults to the project's production domain
+//   REDIS_URL         keep sessions in Redis rather than SQLite (db.ts)
 //   DATA_DIR          where it keeps its SQLite file (default ./data)
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -39,8 +41,21 @@ export const config = {
 	groupDid,
 	plcDirectoryUrl: env.PLC_URL ?? network?.plc ?? 'https://plc.directory',
 	handleResolver: env.HANDLE_RESOLVER ?? network?.pds ?? 'https://public.api.bsky.app',
-	publicUrl: env.PUBLIC_URL,
+	publicUrl: env.PUBLIC_URL ?? vercelUrl(),
 	dataDir: resolve(env.DATA_DIR ?? 'data'),
 	/** On a test network, whose servers are on http. */
 	testNetwork: Boolean(network) || (env.PLC_URL ?? '').startsWith('http:')
 };
+
+/**
+ * On Vercel, the address it serves the app at: the production domain (a
+ * custom one if the project has one, else its vercel.app name) for
+ * production, or the deployment's own for a preview. A preview's
+ * address is behind Vercel's login by default, which people's PDSes can't
+ * get through to read the app's OAuth metadata, so sign-in works only in
+ * production unless that's turned off.
+ */
+function vercelUrl() {
+	const host = env.VERCEL_ENV === 'production' ? env.VERCEL_PROJECT_PRODUCTION_URL : env.VERCEL_URL;
+	return host ? `https://${host}` : undefined;
+}

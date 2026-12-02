@@ -20,13 +20,12 @@ import {
 	NodeOAuthClient,
 	buildAtprotoLoopbackClientMetadata,
 	createDidResolver,
-	requestLocalLock,
 	type NodeSavedSession,
 	type NodeSavedState,
 	type OAuthClientMetadataInput
 } from '@atproto/oauth-client-node';
 import { config } from './config.ts';
-import { db, store } from './db.ts';
+import { requestLock, store } from './db.ts';
 import { NS } from './spaces.ts';
 
 const G = config.groupDid;
@@ -122,8 +121,9 @@ const noteApprover: typeof fetch = async (input, init) => {
 };
 
 const common = {
-	stateStore: store<NodeSavedState>('oauth-state'),
-	requestLock: requestLocalLock,
+	// A sign-in left half done is forgotten after an hour.
+	stateStore: store<NodeSavedState>('oauth-state', 60 * 60),
+	requestLock,
 	plcDirectoryUrl: config.plcDirectoryUrl,
 	handleResolver: config.handleResolver,
 	allowHttp
@@ -166,22 +166,23 @@ export async function finishGroupSignIn(member: DidString, params: URLSearchPara
 const COOKIE = 'sid';
 const cookieOptions = { path: '/', httpOnly: true, sameSite: 'lax', secure: !!config.publicUrl } as const;
 
-export function signedIn(cookies: Cookies): DidString | undefined {
+const MONTH = 60 * 60 * 24 * 30;
+const browsers = store<string>('browser', MONTH);
+
+export async function signedIn(cookies: Cookies): Promise<DidString | undefined> {
 	const id = cookies.get(COOKIE);
-	if (!id) return undefined;
-	const row = db.prepare('SELECT did FROM browser WHERE id = ?').get(id) as { did: string } | undefined;
-	return row?.did as DidString | undefined;
+	return id ? ((await browsers.get(id)) as DidString | undefined) : undefined;
 }
 
-export function rememberBrowser(cookies: Cookies, did: DidString) {
+export async function rememberBrowser(cookies: Cookies, did: DidString) {
 	const id = randomBytes(24).toString('base64url');
-	db.prepare('INSERT INTO browser (id, did, created_at) VALUES (?, ?, ?)').run(id, did, new Date().toISOString());
-	cookies.set(COOKIE, id, { ...cookieOptions, maxAge: 60 * 60 * 24 * 30 });
+	await browsers.set(id, did);
+	cookies.set(COOKIE, id, { ...cookieOptions, maxAge: MONTH });
 }
 
-export function forgetBrowser(cookies: Cookies) {
+export async function forgetBrowser(cookies: Cookies) {
 	const id = cookies.get(COOKIE);
-	if (id) db.prepare('DELETE FROM browser WHERE id = ?').run(id);
+	if (id) await browsers.del(id);
 	cookies.delete(COOKIE, cookieOptions);
 }
 

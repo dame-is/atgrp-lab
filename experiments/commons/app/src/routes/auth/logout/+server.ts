@@ -12,6 +12,6 @@ export const POST: RequestHandler = async ({ locals, cookies }) => {
 		await groupOAuth(did).revoke(config.groupDid).catch(() => {});
 		await memberOAuth.revoke(did).catch(() => {});
 	}
-	forgetBrowser(cookies);
+	await forgetBrowser(cookies);
 	redirect(303, '/');
 };
