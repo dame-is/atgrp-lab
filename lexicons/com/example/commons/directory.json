@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "com.example.commons.directory",
+  "defs": {
+    "main": {
+      "type": "space",
+      "description": "A group's member directory. Each member writes one profile, in their own repo, at their own PDS.",
+      "key": "literal:self",
+      "title": "Member directory",
+      "collections": ["com.example.commons.profile"]
+    }
+  }
+}

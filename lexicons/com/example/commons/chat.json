@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "com.example.commons.chat",
+  "defs": {
+    "main": {
+      "type": "space",
+      "description": "One chat channel in a group, keyed by the channel's ID. The group writes the channel's details; members write messages in their own repos.",
+      "key": "any",
+      "title": "Chat channel",
+      "collections": ["com.example.commons.channel", "com.example.commons.message"]
+    }
+  }
+}

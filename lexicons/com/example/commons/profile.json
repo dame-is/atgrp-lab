@@ -1,0 +1,40 @@
+{
+  "lexicon": 1,
+  "id": "com.example.commons.profile",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A member's profile in one group's directory. Written by the member in the group's directory space, so each group can show a different side of them.",
+      "key": "literal:self",
+      "record": {
+        "type": "object",
+        "required": ["createdAt"],
+        "properties": {
+          "displayName": { "type": "string", "maxGraphemes": 64, "maxLength": 640 },
+          "pronouns": { "type": "string", "maxGraphemes": 20, "maxLength": 200 },
+          "bio": { "type": "string", "maxGraphemes": 1000, "maxLength": 10000 },
+          "interests": {
+            "type": "array",
+            "maxLength": 10,
+            "items": { "type": "string", "maxGraphemes": 32, "maxLength": 320 }
+          },
+          "links": {
+            "type": "array",
+            "maxLength": 5,
+            "items": { "type": "ref", "ref": "#link" }
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    },
+    "link": {
+      "type": "object",
+      "required": ["uri"],
+      "properties": {
+        "uri": { "type": "string", "format": "uri", "description": "Must be http or https." },
+        "label": { "type": "string", "maxGraphemes": 32, "maxLength": 320 }
+      }
+    }
+  }
+}

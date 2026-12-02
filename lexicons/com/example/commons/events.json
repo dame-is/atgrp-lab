@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "com.example.commons.events",
+  "defs": {
+    "main": {
+      "type": "space",
+      "description": "A group's calendar. Members write community.lexicon.calendar events and RSVPs in their own repos.",
+      "key": "literal:self",
+      "title": "Events",
+      "collections": ["community.lexicon.calendar.event", "community.lexicon.calendar.rsvp"]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "lexicon": 1,
+  "id": "com.example.commons.channel",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A chat channel's name and purpose. Written by the group in the channel's own chat space. Apps ignore one written by anyone else.",
+      "key": "literal:self",
+      "record": {
+        "type": "object",
+        "required": ["name", "createdAt"],
+        "properties": {
+          "name": { "type": "string", "maxGraphemes": 32, "maxLength": 320 },
+          "description": { "type": "string", "maxGraphemes": 300, "maxLength": 3000 },
+          "order": { "type": "integer", "minimum": 0, "description": "Display order, ascending." },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}
