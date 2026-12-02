@@ -13,7 +13,8 @@
 	const current = (path: string) => (here(path) ? 'page' : undefined);
 	const inChat = $derived(here('/chat'));
 	const firstChannel = $derived(data.channels[0]?.id);
-	const hasTabs = $derived(!!firstChannel || data.spaces.events || data.spaces.directory || viewer?.isAdmin);
+	const runs = $derived(!!viewer && (viewer.isAdmin || viewer.canAdmit));
+	const hasTabs = $derived(!!firstChannel || data.spaces.events || data.spaces.directory || runs);
 
 	const ICONS = {
 		chat: 'M4 5h16v11H9l-5 4z',
@@ -64,7 +65,7 @@
 				<ul class="links">
 					{#if data.spaces.events}<li><a href="/events" aria-current={current('/events')}>{@render icon(ICONS.events)}Events</a></li>{/if}
 					{#if data.spaces.directory}<li><a href="/people" aria-current={current('/people')}>{@render icon(ICONS.people)}People</a></li>{/if}
-					{#if viewer.isAdmin}<li><a href="/setup" aria-current={current('/setup')}>{@render icon(ICONS.setup)}Setup</a></li>{/if}
+					{#if runs}<li><a href="/admin" aria-current={current('/admin')}>{@render icon(ICONS.setup)}Admin</a></li>{/if}
 				</ul>
 				{#if data.channels.length}
 					<h2 class="label" id="channels-label">Channels</h2>
@@ -105,7 +106,7 @@
 				{#if firstChannel}<a href="/chat/{firstChannel}" aria-current={inChat ? 'page' : undefined}>{@render icon(ICONS.chat)}Chat</a>{/if}
 				{#if data.spaces.events}<a href="/events" aria-current={current('/events')}>{@render icon(ICONS.events)}Events</a>{/if}
 				{#if data.spaces.directory}<a href="/people" aria-current={current('/people')}>{@render icon(ICONS.people)}People</a>{/if}
-				{#if viewer.isAdmin}<a href="/setup" aria-current={current('/setup')}>{@render icon(ICONS.setup)}Setup</a>{/if}
+				{#if runs}<a href="/admin" aria-current={current('/admin')}>{@render icon(ICONS.setup)}Admin</a>{/if}
 			</nav>
 		{/if}
 	</div>

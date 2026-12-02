@@ -51,23 +51,38 @@ export const memberScope = [
 	`space:${NS}.chat?authority=${G}&collection=${NS}.message`,
 	`space:${NS}.events?authority=${G}`,
 	'rpc:org.atgrp.requestJoin?aud=*',
+	'rpc:org.atgrp.cancelJoinRequest?aud=*',
 	'rpc:org.atgrp.leaveGroup?aud=*'
 ].join(' ');
 
 /**
- * What the app asks of the group, at its host: to read its info and
- * roster, make the community's spaces and change their policies, and name
- * its chat channels. The host keeps only what the approving member's roles
- * hold.
+ * What the app asks of the group, at its host, for an admin: to run the
+ * group as the host's own admin permission set describes it (its info and
+ * join policy, roles, memberships, join requests, invites and labels),
+ * make the community's spaces and change their policies, and name its
+ * chat channels. The host keeps only what the approving member's roles
+ * hold (section 6).
  */
-export const groupScope = [
-	'atproto',
-	'space:org.atgrp.meta?action=read',
-	'space:org.atgrp.members?action=read',
+const READ_GROUP = ['atproto', 'space:org.atgrp.meta?action=read', 'space:org.atgrp.members?action=read'];
+const ADMIN_SETS = ['include:org.atgrp.authManageAdmin'];
+const APP_SPACES = [
 	`space:${NS}.directory?action=read&manage=create&manage=update`,
 	`space:${NS}.events?action=read&manage=create&manage=update`,
 	`space:${NS}.chat?action=read&action=create&action=update&manage=create&manage=update&collection=${NS}.channel`
-].join(' ');
+];
+/**
+ * For staff: the two smaller sets their role holds, by name. Asking for
+ * the admin set and letting the host narrow it would give the same, but
+ * group-host's console (as of December 2026) fails to draw that narrowed
+ * grant when it holds both sets, so the app asks for exactly what staff
+ * get.
+ */
+const STAFF_SETS = ['include:org.atgrp.authManageMembers', 'include:org.atgrp.authModerate'];
+
+export const groupScope = [...READ_GROUP, ...ADMIN_SETS, ...APP_SPACES].join(' ');
+export const staffScope = [...READ_GROUP, ...STAFF_SETS].join(' ');
+/** Every scope either may ask for, for the client's metadata. */
+const anyGroupScope = [...READ_GROUP, ...ADMIN_SETS, ...STAFF_SETS, ...APP_SPACES].join(' ');
 
 /** The app's own address, for OAuth's redirects. */
 const origin = config.publicUrl ?? 'http://127.0.0.1:5173';
@@ -128,7 +143,7 @@ export function groupOAuth(member: DidString) {
 		client = new NodeOAuthClient({
 			...common,
 			fetch: noteApprover,
-			clientMetadata: clientMetadata('group', groupScope),
+			clientMetadata: clientMetadata('group', anyGroupScope),
 			sessionStore: store<NodeSavedSession>(`group-session:${member}`)
 		});
 		groupClients.set(member, client);
@@ -142,8 +157,8 @@ export const clientMetadataFor = (kind: 'member' | 'group') =>
 /** Finishes a group sign-in, and says which member approved it at the host. */
 export async function finishGroupSignIn(member: DidString, params: URLSearchParams) {
 	const note: { member?: string } = {};
-	const { session } = await approving.run(note, () => groupOAuth(member).callback(params));
-	return { session, approvedBy: note.member };
+	const { session, state } = await approving.run(note, () => groupOAuth(member).callback(params));
+	return { session, approvedBy: note.member, state };
 }
 
 // Which browser is signed in as whom: a random cookie, kept server side.

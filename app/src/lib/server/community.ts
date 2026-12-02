@@ -12,8 +12,6 @@ import { NS, SPACE_TYPES, app, chat, directory, events, inbox, members, meta, sp
 
 const G = config.groupDid;
 
-export type Viewer = { did: DidString; client: Client };
-
 const isError = (e: unknown, ...names: string[]) =>
 	e instanceof XrpcResponseError && names.includes(e.error);
 
@@ -90,20 +88,57 @@ async function groupHost() {
 
 // ---------------------------------------------------------------- the group
 
-export type Role = { id: string; displayName: string; isAdmin: boolean };
-export type Member = { did: string; handle: string; roles: string[]; confirmed: boolean };
+export type Role = {
+	id: string;
+	displayName: string;
+	description?: string;
+	/** Runs the group: settings, roles and spaces. */
+	isAdmin: boolean;
+	/** May let people in, decline requests and send invites. */
+	canAdmit: boolean;
+	/** May block people, with a takedown label. */
+	canBlock: boolean;
+	/** Given to everyone let in through a join request. */
+	isDefault: boolean;
+	canAssign: string[];
+};
+export type Member = { did: string; handle: string; roles: string[]; confirmed: boolean; since?: string };
+export type Viewer = { did: DidString; client: Client };
 export type Group = {
 	about?: org.atgrp.about.Main;
 	joinPolicy?: string;
 	/** Null when no one's signed in. */
-	viewer: null | { did: string; handle: string; isMember: boolean; confirmed: boolean; isAdmin: boolean };
+	viewer: null | {
+		did: string;
+		handle: string;
+		isMember: boolean;
+		confirmed: boolean;
+		isAdmin: boolean;
+		/** Whether they may let people in and invite them (admins and staff). */
+		canAdmit: boolean;
+		/** Whether they may block and unblock people. */
+		canBlock: boolean;
+		/** The roles they may give or take away. */
+		assignable: string[];
+	};
 	roles: Role[];
 	roster: Member[];
+	/** People kept out by a takedown label in the members space. */
+	blocked: { did: string; handle: string; rkey: string }[];
 	/** The spaces in the group's index, as space refs. */
 	spaces: string[];
 };
 
-const ADMIN_SET = 'include:org.atgrp.authManageAdmin';
+// The host's permission sets for group sessions (Atmosphere Groups,
+// section 6). A role holding one may do that much as the group.
+const SETS = {
+	admin: 'include:org.atgrp.authManageAdmin',
+	members: 'include:org.atgrp.authManageMembers',
+	moderate: 'include:org.atgrp.authModerate'
+};
+const holds = (permissions: string[] | undefined, set: string) =>
+	permissions?.some((p) => p === set || p.startsWith(`${set}?`)) ?? false;
+export const EVERY_ROLE = '*';
 
 /**
  * The group as the viewer sees it. Anyone sees its meta space while it's
@@ -111,7 +146,7 @@ const ADMIN_SET = 'include:org.atgrp.authManageAdmin';
  * else `SpaceNotFound`, which is how the app learns the viewer isn't one.
  */
 export async function readGroup(viewer?: Viewer): Promise<Group> {
-	const group: Group = { viewer: null, roles: [], roster: [], spaces: [] };
+	const group: Group = { viewer: null, roles: [], roster: [], blocked: [], spaces: [] };
 
 	const metaReader = viewer
 		? open(viewer, meta)
@@ -127,11 +162,20 @@ export async function readGroup(viewer?: Viewer): Promise<Group> {
 	}
 	if (!viewer) return group;
 
-	group.viewer = { did: viewer.did, handle: await handleOf(viewer.did), isMember: false, confirmed: false, isAdmin: false };
+	group.viewer = {
+		did: viewer.did,
+		handle: await handleOf(viewer.did),
+		isMember: false,
+		confirmed: false,
+		isAdmin: false,
+		canAdmit: false,
+		canBlock: false,
+		assignable: []
+	};
 	const roles = new Map<string, org.atgrp.role.Main>();
-	const memberships = new Map<string, string[]>();
+	const memberships = new Map<string, org.atgrp.membership.Main>();
 	const confirmed = new Set<string>();
-	const takenDown = new Set<string>();
+	const takenDown = new Map<string, string>();
 	const now = new Date().toISOString();
 	try {
 		for await (const r of everyRecord(viewer, open(viewer, members) as never)) {
@@ -144,11 +188,11 @@ export async function readGroup(viewer?: Viewer): Promise<Group> {
 			if (r.repo !== G) continue;
 			if (r.collection === org.atgrp.role.$type) roles.set(r.rkey, r.record as org.atgrp.role.Main);
 			if (r.collection === org.atgrp.membership.$type)
-				memberships.set(r.rkey, (r.record as org.atgrp.membership.Main).roles);
+				memberships.set(r.rkey, r.record as org.atgrp.membership.Main);
 			if (r.collection === org.atgrp.space.$type) group.spaces.push((r.record as org.atgrp.space.Main).space);
 			if (r.collection === com.atproto.label.record.$type) {
 				const { uri, val, exp } = r.record as com.atproto.label.record.Main;
-				if (val === '!takedown' && (!exp || exp > now)) takenDown.add(uri);
+				if (val === '!takedown' && (!exp || exp > now)) takenDown.set(uri, r.rkey);
 			}
 		}
 	} catch (e) {
@@ -156,19 +200,33 @@ export async function readGroup(viewer?: Viewer): Promise<Group> {
 		throw e;
 	}
 
-	const isAdminRole = (id: string) =>
-		roles.get(id)?.permissions?.some((p) => p === ADMIN_SET || p.startsWith(`${ADMIN_SET}?`)) ?? false;
-	group.roles = [...roles].map(([id, r]) => ({ id, displayName: r.displayName ?? id, isAdmin: isAdminRole(id) }));
-	for (const [did, held] of memberships) {
+	group.roles = [...roles].map(([id, r]) => ({
+		id,
+		displayName: r.displayName ?? id,
+		description: r.description,
+		isAdmin: holds(r.permissions, SETS.admin),
+		canAdmit: holds(r.permissions, SETS.admin) || holds(r.permissions, SETS.members),
+		canBlock: holds(r.permissions, SETS.admin) || holds(r.permissions, SETS.moderate),
+		isDefault: r.default ?? false,
+		canAssign: r.canAssign ?? []
+	}));
+	for (const [did, m] of memberships) {
 		if (takenDown.has(did)) continue;
-		group.roster.push({ did, handle: await handleOf(did), roles: held, confirmed: confirmed.has(did) });
+		group.roster.push({ did, handle: await handleOf(did), roles: m.roles, confirmed: confirmed.has(did), since: m.createdAt });
 	}
 	group.roster.sort((a, b) => a.handle.localeCompare(b.handle));
+	for (const [did, rkey] of takenDown)
+		if (did.startsWith('did:')) group.blocked.push({ did, handle: await handleOf(did), rkey });
 
-	const mine = memberships.get(viewer.did);
-	group.viewer.isMember = !!mine && !takenDown.has(viewer.did);
+	const mine = takenDown.has(viewer.did) ? [] : (memberships.get(viewer.did)?.roles ?? []);
+	const held = group.roles.filter((r) => mine.includes(r.id));
+	group.viewer.isMember = memberships.has(viewer.did) && !takenDown.has(viewer.did);
 	group.viewer.confirmed = confirmed.has(viewer.did);
-	group.viewer.isAdmin = mine?.some(isAdminRole) ?? false;
+	group.viewer.isAdmin = held.some((r) => r.isAdmin);
+	group.viewer.canAdmit = held.some((r) => r.canAdmit);
+	group.viewer.canBlock = held.some((r) => r.canBlock);
+	const assignable = new Set(held.flatMap((r) => r.canAssign));
+	group.viewer.assignable = assignable.has(EVERY_ROLE) ? group.roles.map((r) => r.id) : [...assignable];
 	return group;
 }
 
@@ -186,26 +244,71 @@ export function appSpaces(group: Group) {
 // ---------------------------------------------------------------- joining
 
 /**
- * Joins the group, as the spec's join flow goes (section 5 and section 10):
- * make the person's inbox if they have none, so invites can reach them;
- * ask the group's host to let them in, through their own PDS, which signs
- * the call as them; once admitted, write their confirmation in the
- * members space.
+ * Makes the person's inbox if they have none, so groups can invite them
+ * (section 10). Anyone may write to it; the person decides what to accept.
  */
-export async function join(viewer: Viewer, message?: string) {
+export async function ensureInbox(viewer: Viewer) {
 	try {
 		await SpaceClient.createSpace(viewer.client.agent, inbox, { policy: memberspace.policy.$build({ publicWrite: true }) }, { didResolver });
 	} catch (e) {
 		if (!isError(e, 'SpaceAlreadyExists')) throw e;
 	}
+}
+
+export type Invite = { uri: string; message?: string; createdAt: string; expiresAt?: string };
+
+/** This group's invites in the viewer's inbox: records the group wrote there. */
+export async function readInvites(viewer: Viewer): Promise<Invite[]> {
+	const space = SpaceClient.openSpace(inbox, { authority: viewer.did } as never, { agent: viewer.client.agent, didResolver });
+	const found: Invite[] = [];
+	const now = new Date().toISOString();
+	try {
+		for await (const r of space.records({ repo: G })) {
+			if (!r.valid || r.collection !== org.atgrp.invite.$type) continue;
+			const v = (r as unknown as { value: org.atgrp.invite.Main }).value;
+			if (v.expiresAt && v.expiresAt < now) continue;
+			found.push({ uri: spaceRecordUri(space.uri, G, r.collection, r.rkey), message: v.message, createdAt: v.createdAt, expiresAt: v.expiresAt });
+		}
+	} catch (e) {
+		if (isError(e, 'SpaceNotFound', 'RepoNotFound', 'RecordNotFound')) return [];
+		throw e;
+	}
+	return found;
+}
+
+/**
+ * Joins the group, as the spec's join flow goes (section 5 and section 10):
+ * make the person's inbox if they have none, so invites can reach them;
+ * ask the group's host to let them in, through their own PDS, which signs
+ * the call as them, redeeming an invite if they have one; once admitted,
+ * write their confirmation in the members space.
+ */
+export async function join(viewer: Viewer, options: { message?: string; invite?: string } = {}) {
+	await ensureInbox(viewer);
 	const { did: hostDid } = await groupHost();
 	const asked = await viewer.client.call(
 		org.atgrp.requestJoin,
-		{ group: G, ...(message ? { message } : {}) },
+		{
+			group: G,
+			...(options.message ? { message: options.message } : {}),
+			...(options.invite ? { invite: options.invite as l.AtUriString } : {})
+		},
 		{ service: `${hostDid}#atgrp` as `did:${string}:${string}#atproto_labeler` }
 	);
 	if (asked.status === 'admitted') await confirm(viewer);
 	return asked.status;
+}
+
+/** Withdraws the viewer's pending join request. */
+export async function cancelJoin(viewer: Viewer) {
+	const { did: hostDid } = await groupHost();
+	try {
+		await viewer.client.call(org.atgrp.cancelJoinRequest, { group: G }, {
+			service: `${hostDid}#atgrp` as `did:${string}:${string}#atproto_labeler`
+		});
+	} catch (e) {
+		if (!isError(e, 'JoinRequestNotFound')) throw e;
+	}
 }
 
 /** The member's side of their membership, in their own repo in the members space. */
