@@ -76,7 +76,7 @@ works too.
 
 ## Running it
 
-From the repo's root:
+From this experiment's folder, `experiments/commons`:
 
 ```bash
 GROUP_HOST_DIR=~/src/group-host GROUP_HOST_DEV_ENV=/opt/devenv/node_modules/@atproto/dev-env node dev/network.mjs
@@ -97,12 +97,15 @@ network's ports and DIDs change each time.
 
 ## A first run
 
-1. Sign in as `alice.test`. She started the group, so she's an admin. Confirm her
-   membership on the home page.
-2. Go to **Setup** and sign in as the group. The console asks alice to sign in
-   at her PDS and approve the app. Then make the spaces.
-3. In a private window, sign in as `bob.test` and join. The test group's join
-   policy is open, so bob is let in straight away.
+1. Sign in as `alice.test`. She started the group, so she's an admin. Press "Get
+   started" on the home page, and she lands in the guided setup.
+2. Unlock the admin tools. The console asks alice to sign in at her PDS and
+   approve the app. Then answer the setup questions and press "Set it all up".
+   Choose "Anyone can ask" to try approvals.
+3. In a private window, sign in as `bob.test` and ask to join. Back as alice, let
+   him in from Requests, then make him Staff from People.
+4. Sign in as `carol.test` once, and invite her from alice's Invite tab. She'll
+   see the invite on the home page.
 
 ## Publishing lexicons
 

@@ -1,7 +1,3 @@
 node_modules/
-dev/network.json
-app/.svelte-kit/
-app/build/
-app/src/lib/lexicons/
-app/data/
 .env
+.DS_Store

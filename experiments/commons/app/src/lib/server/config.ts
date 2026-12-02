@@ -14,6 +14,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { env } from 'node:process';
+import { building } from '$app/env';
 import type { DidString } from '@atproto/lex';
 import { community } from '../../../../community.config.ts';
 
@@ -26,9 +27,12 @@ const network: Network | undefined =
 		? JSON.parse(readFileSync(networkFile, 'utf8'))
 		: undefined;
 
-const groupDid = (env.GROUP_DID ?? network?.group) as DidString | undefined;
-if (!groupDid)
-	throw new Error('No group. Start dev/network.mjs, or set GROUP_DID (see the README).');
+// While SvelteKit builds the app, it loads the server's modules without
+// running them, and a build doesn't need to know the group.
+const groupDid = (env.GROUP_DID ?? network?.group ?? (building ? 'did:web:building.invalid' : undefined)) as
+	| DidString
+	| undefined;
+if (!groupDid) throw new Error('No group. Start dev/network.mjs, or set GROUP_DID (see the README).');
 
 export const config = {
 	community,
