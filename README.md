@@ -10,7 +10,8 @@ People sign in with their own Atmosphere account (a Bluesky account works). Insi
 - write a profile for the member directory: name, pronouns, a short bio,
   interests and links;
 - talk in chat channels (#general, #introductions, and #announcements, where only
-  admins post);
+  admins post). A new post in #announcements stays pinned above the other
+  channels for two weeks;
 - post events and say whether they're going.
 
 This is a prototype. It runs on a local test network, and the spec it's built on
@@ -58,6 +59,11 @@ apps can read the same record shape.
   - `src/lib/server/community.ts`: every read and write of the community's data.
   - `src/lib/server/admin.ts`: what the app does as the group.
   - `src/lib/server/spaces.ts`: the space types.
+  - `src/routes/+layout.svelte`: the layout. Members get the channel list down
+    the side on wide screens and tabs along the bottom on phones, and land in
+    the first channel when they open the app.
+  - `src/routes/chat/`: a channel, with the next few events and the community's
+    description in a column beside it on wide screens.
 - `dev/network.mjs`: a local test network (see `dev/README.md`).
 - `dev/rename-namespace.mjs`: moves the app's lexicons to your own namespace.
 

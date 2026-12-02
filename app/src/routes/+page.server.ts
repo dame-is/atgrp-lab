@@ -1,7 +1,14 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { confirm, join } from '#lib/server/community.ts';
 import { explain } from '#lib/server/admin.ts';
-import type { Actions } from './$types';
+import type { Actions, PageServerLoad } from './$types';
+
+// Chat comes first: a member who's joined and confirmed goes straight to
+// the first channel. Everyone else gets this page, to join or confirm.
+export const load: PageServerLoad = async ({ parent }) => {
+	const { group, channels } = await parent();
+	if (group.viewer?.isMember && group.viewer.confirmed && channels.length) redirect(303, `/chat/${channels[0].id}`);
+};
 
 export const actions: Actions = {
 	join: async ({ locals, request }) => {
